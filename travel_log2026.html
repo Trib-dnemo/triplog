@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<link rel="manifest" href="./manifest.json" />
+<meta name="theme-color" content="#0d9488" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="트립로그" />
+<link rel="apple-touch-icon" href="./icon-192.png" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>트립로그 v6.2 - 여행기, 사전예매 & 경비 기록</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body { font-family: 'Pretendard', sans-serif; background-color: #f3f4f6; }
+  </style>
+</head>
+<body class="text-gray-800">
+
+<div class="max-w-md mx-auto min-h-screen bg-white shadow-lg flex flex-col relative">
+
+  <!-- ==================== 1. 첫 페이지: 여행 목록 홈 ==================== -->
+  <div id="homeView" class="flex-1 flex flex-col">
+    <header class="bg-teal-600 text-white p-6 rounded-b-3xl shadow-md">
+      <div class="flex justify-between items-center">
+        <div>
+          <p class="text-xs text-teal-100 font-medium">나의 모든 여행 아카이브</p>
+          <h1 class="text-2xl font-extrabold mt-0.5">트립로그 (TripLog)</h1>
+        </div>
+        <button onclick="openNewTripModal()" class="bg-white text-teal-700 font-bold text-xs px-3.5 py-2 rounded-xl shadow hover:bg-teal-50 transition">
+          + 새 여행
+        </button>
+      </div>
+      <div class="mt-5 grid grid-cols-2 gap-3 bg-white/15 p-3.5 rounded-2xl text-center">
+        <div>
+          <p class="text-xs text-teal-100">전체 여행</p>
+          <p id="statTotalTrips" class="text-lg font-extrabold mt-0.5">0건</p>
+        </div>
+        <div class="border-l border-white/20">
+          <p class="text-xs text-teal-100">누적 여행 경비 (사전예매 포함)</p>
+          <p id="statAllSpend" class="text-lg font-extrabold mt-0.5">0원</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 p-5 space-y-6 overflow-y-auto">
+      <section>
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-bold text-gray-700 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-teal-500"></span> 예정 및 진행 중인 여행
+          </h2>
+        </div>
+        <div id="upcomingTripList" class="space-y-3"></div>
+      </section>
+
+      <section>
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-bold text-gray-500 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-gray-400"></span> 다녀온 여행
+          </h2>
+        </div>
+        <div id="pastTripList" class="space-y-3"></div>
+      </section>
+    </main>
+
+    <footer class="p-4 border-t bg-gray-50 space-y-2.5">
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="exportBackup()" class="bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-bold py-2.5 rounded-xl shadow-sm transition">
+          📤 데이터 백업 (JSON)
+        </button>
+        <button onclick="triggerImport()" class="bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-bold py-2.5 rounded-xl shadow-sm transition">
+          📥 데이터 복원 (불러오기)
+        </button>
+        <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" onchange="importBackup(event)" />
+      </div>
+      <div class="text-center">
+        <button onclick="resetAllDemo()" class="text-[11px] text-gray-400 underline hover:text-gray-600">샘플 데이터로 초기화</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== 2. 상세 페이지: 개별 여행기 & 경비 ==================== -->
+  <div id="detailView" class="hidden flex-1 flex flex-col">
+    <header class="bg-teal-600 text-white p-5 rounded-b-2xl shadow-md">
+      <div class="flex justify-between items-center mb-3">
+        <button onclick="goHome()" class="text-xs bg-teal-700 hover:bg-teal-800 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1">
+          ← 여행 목록
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="cloneCurrentTrip()" class="text-xs bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-lg font-semibold">
+            📋 복제
+          </button>
+          <button onclick="openEditDateModal()" class="text-xs bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-lg font-semibold">
+            🗓️ 날짜 수정
+          </button>
+          <button onclick="deleteCurrentTrip()" class="text-xs text-teal-200 hover:text-white">삭제</button>
+        </div>
+      </div>
+
+      <h2 id="detailTitle" class="text-xl font-bold">여행 제목</h2>
+      <p id="detailPeriod" class="text-xs text-teal-100 mt-0.5">2027.01.12 ~ 2027.01.23 (12일)</p>
+
+      <!-- 경비 총액 카드 -->
+      <div onclick="openExpenseModal()" class="mt-4 bg-white/15 hover:bg-white/20 cursor-pointer transition rounded-xl p-3.5">
+        <div class="flex justify-between items-center">
+          <div>
+            <p class="text-xs text-teal-100">총 지출 경비 (사전예매 + 현지)</p>
+            <p id="detailTotalKrw" class="text-2xl font-extrabold mt-0.5">0원</p>
+          </div>
+          <div class="text-right">
+            <span class="text-xs bg-white text-teal-700 font-bold px-2.5 py-1 rounded-full shadow-sm">
+              항목별 보기 ›
+            </span>
+            <p id="detailTotalLocal" class="text-xs text-teal-100 mt-1.5 font-medium">0</p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 일차 & 사전예매 선택 탭 -->
+    <div class="flex gap-2 px-4 py-3 overflow-x-auto border-b bg-gray-50" id="dayTabs"></div>
+
+    <!-- 타임라인 / 사전예매 목록 -->
+    <main class="flex-1 p-4 space-y-4 overflow-y-auto" id="timelineContainer"></main>
+
+    <!-- 기록 추가 버튼 -->
+    <footer class="p-4 border-t bg-white sticky bottom-0">
+      <button onclick="openNewEntryModal()" id="addEntryBtn" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3.5 rounded-xl shadow transition">
+        + 현재 일차에 여행기 / 경비 추가
+      </button>
+    </footer>
+  </div>
+
+</div>
+
+<!-- ==================== 모달 1: 새 여행 추가 ==================== -->
+<div id="newTripModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl">
+    <h3 class="text-lg font-bold mb-4">새 여행 등록</h3>
+    <div class="space-y-3 text-sm">
+      <div>
+        <label class="block text-xs text-gray-500 mb-1">여행 제목 *</label>
+        <input id="newTitle" type="text" placeholder="예: 나고야-오사카 가족여행" class="w-full border rounded-lg p-2.5" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">시작일 *</label>
+          <input id="newStart" type="date" class="w-full border rounded-lg p-2" />
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">종료일 *</label>
+          <input id="newEnd" type="date" class="w-full border rounded-lg p-2" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">현지 통화 기호</label>
+          <select id="newCurrency" class="w-full border rounded-lg p-2 bg-white">
+            <option value="¥">일본 엔 (¥)</option>
+            <option value="$">미국 달러 ($)</option>
+            <option value="€">유럽 유로 (€)</option>
+            <option value="₩">한국 원 (₩)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">1단위당 원화 환율</label>
+          <input id="newRate" type="number" step="0.1" min="0" value="9.1" class="w-full border rounded-lg p-2" />
+        </div>
+      </div>
+    </div>
+    <div class="mt-5 flex gap-2">
+      <button onclick="closeModal('newTripModal')" class="flex-1 py-2.5 border rounded-xl text-gray-600">취소</button>
+      <button onclick="createTrip()" class="flex-1 py-2.5 bg-teal-600 text-white rounded-xl font-bold">생성하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 모달 2: 여행 날짜 수정 ==================== -->
+<div id="editDateModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl">
+    <h3 class="text-lg font-bold mb-4">여행 날짜 수정</h3>
+    <div class="space-y-3 text-sm">
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">시작일 *</label>
+          <input id="editStartDate" type="date" class="w-full border rounded-lg p-2" />
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">종료일 *</label>
+          <input id="editEndDate" type="date" class="w-full border rounded-lg p-2" />
+        </div>
+      </div>
+      <p class="text-[11px] text-gray-400">* 기간 변경 시 일차 탭과 D-Day 상태가 즉시 반영됩니다.<br/>* 기간이 줄어 기존 기록이 범위를 벗어나면 마지막 일차로 자동 이동됩니다.</p>
+    </div>
+    <div class="mt-5 flex gap-2">
+      <button onclick="closeModal('editDateModal')" class="flex-1 py-2.5 border rounded-xl text-gray-600">취소</button>
+      <button onclick="saveTripDates()" class="flex-1 py-2.5 bg-teal-600 text-white rounded-xl font-bold">날짜 저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 모달 3: 항목별 경비 요약 리포트 ==================== -->
+<div id="expenseModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="text-lg font-bold">경비 요약 리포트</h3>
+      <button onclick="closeModal('expenseModal')" class="text-gray-400 text-xl">&times;</button>
+    </div>
+
+    <div class="bg-teal-50 border border-teal-100 rounded-xl p-4 mb-3 flex justify-between items-center">
+      <div>
+        <p class="text-xs text-teal-700 font-medium">총 지출 금액 (원화 환산)</p>
+        <p id="modalTotalKrw" class="text-2xl font-extrabold text-teal-900 mt-0.5">0원</p>
+      </div>
+      <p id="modalTotalLocal" class="text-sm font-bold text-teal-700">¥0</p>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 text-xs mb-4 bg-gray-50 p-2.5 rounded-xl border">
+      <div>사전예매 합계: <b id="modalPrepaidKrw" class="text-gray-800">0원</b></div>
+      <div>현지지출 합계: <b id="modalOnsiteKrw" class="text-gray-800">0원</b></div>
+    </div>
+
+    <h4 class="text-xs font-bold text-gray-500 mb-3">항목별 지출 내역</h4>
+    <div id="categoryBreakdown" class="space-y-3 text-sm"></div>
+
+    <button onclick="closeModal('expenseModal')" class="w-full mt-6 py-2.5 bg-gray-800 text-white rounded-xl font-bold text-sm">
+      닫기
+    </button>
+  </div>
+</div>
+
+<!-- ==================== 모달 4: 여행기 & 경비 추가 / 수정 ==================== -->
+<div id="entryModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl max-h-[90vh] overflow-y-auto">
+    <div class="flex justify-between items-center mb-4">
+      <h3 id="entryModalTitle" class="text-lg font-bold">기록 추가</h3>
+      <button onclick="closeModal('entryModal')" class="text-gray-400 text-xl">&times;</button>
+    </div>
+
+    <div class="space-y-3 text-sm">
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">구분 (사전예매 / 일차)</label>
+          <select id="inputTargetSlot" class="w-full border rounded-lg p-2 bg-white text-xs font-semibold"></select>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">시간</label>
+          <input id="inputTime" type="time" value="12:00" class="w-full border rounded-lg p-2" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs text-gray-500 mb-1">장소 / 예매 항목명 *</label>
+        <input id="inputPlace" type="text" placeholder="예: 나고야 왕복 항공권 / 히코네 호텔" class="w-full border rounded-lg p-2" />
+      </div>
+
+      <!-- 예매 상세 정보 -->
+      <div class="bg-amber-50/70 p-3 rounded-xl space-y-2 border border-amber-200/80">
+        <p class="text-xs font-bold text-amber-900">✈️🏨 예매 상세 정보 (항공·숙박·사전예매 시 입력)</p>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] text-gray-600 mb-1">예매한 날짜</label>
+            <input id="inputBookingDate" type="date" class="w-full border rounded-lg p-1.5 bg-white text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-gray-600 mb-1">항공권 편명</label>
+            <input id="inputFlightNo" type="text" placeholder="예: KE731, LJ201" class="w-full border rounded-lg p-1.5 bg-white text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-600 mb-1">숙박 / 예매 사이트</label>
+          <input id="inputBookingSite" type="text" placeholder="예: 아고다, 부킹닷컴, 트립닷컴, 항공사 공식" class="w-full border rounded-lg p-1.5 bg-white text-xs" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs text-gray-500 mb-1">여행기 / 예매 메모</label>
+        <textarea id="inputMemo" rows="2" placeholder="예약번호, 좌석/객실 정보, 현장 감상 등을 기록하세요." class="w-full border rounded-lg p-2"></textarea>
+      </div>
+
+      <div class="bg-gray-50 p-3 rounded-xl space-y-2 border">
+        <p class="text-xs font-semibold text-gray-600">경비 입력 (선택)</p>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="inputCategory" class="border rounded-lg p-2 bg-white">
+            <option value="식비">🍽️ 식비</option>
+            <option value="교통">🚆 교통/항공</option>
+            <option value="숙박">🏨 숙박</option>
+            <option value="관광">🎟️ 관광</option>
+            <option value="쇼핑">🛍️ 쇼핑/기타</option>
+          </select>
+          <input id="inputAmount" type="number" min="0" step="1" placeholder="금액 입력" class="border rounded-lg p-2 bg-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="inputAmountUnit" class="border rounded-lg p-2 bg-white text-xs">
+            <option value="KRW">원화 (₩ KRW)</option>
+            <option value="LOCAL">현지 통화 (여행지 기준)</option>
+          </select>
+          <select id="inputPayment" class="border rounded-lg p-2 bg-white text-xs">
+            <option value="트래블카드">💳 트래블 체크카드</option>
+            <option value="신용카드">💳 일반 신용카드</option>
+            <option value="교통카드">🚃 교통 IC카드</option>
+            <option value="현금">💴 현금</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs text-gray-500 mb-1">사진 / 바우처 첨부 (자동 리사이즈·압축 저장)</label>
+        <input id="inputPhoto" type="file" accept="image/*" class="w-full text-xs text-gray-500" />
+        <p id="existingPhotoHint" class="hidden text-[11px] text-teal-700 mt-1">✓ 기존 사진이 저장되어 있습니다. 새 파일을 선택하지 않으면 유지됩니다.</p>
+      </div>
+    </div>
+
+    <div class="mt-5 flex gap-2">
+      <button id="deleteEntryInModalBtn" onclick="deleteEditingEntry()" class="hidden px-3.5 py-2.5 border border-red-200 text-red-600 rounded-xl text-xs font-bold">
+        삭제
+      </button>
+      <button onclick="closeModal('entryModal')" class="flex-1 py-2.5 border rounded-xl text-gray-600">취소</button>
+      <button onclick="saveEntry()" class="flex-1 py-2.5 bg-teal-600 text-white rounded-xl font-bold">저장하기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ==================== 상수 & 유틸 ====================
+  const CATEGORIES = ['식비', '교통', '숙박', '관광', '쇼핑'];
+  const PAYMENTS = ['트래블카드', '신용카드', '교통카드', '현금'];
+  const STORAGE_KEY = 'triplog_v6_trips'; // 기존 키 유지 (데이터 호환)
+  const MAX_PHOTO_WIDTH = 900;
+  const PHOTO_JPEG_QUALITY = 0.75;
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function genId() {
+    if (window.crypto && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  function deepClone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  const SAMPLE_TRIPS = [
+    {
+      id: 'trip-sample-2027',
+      title: '나고야-오사카 겨울 가족여행',
+      startDate: '2027-01-12',
+      endDate: '2027-01-23',
+      currency: '¥',
+      rate: 9.1,
+      entries: [
+        {
+          id: 10, isPrepaid: true, day: 0, time: '09:00',
+          place: '나고야 인 / 오사카 아웃 항공권',
+          bookingDate: '2026-10-15', flightNo: 'TW283 / KE724', bookingSite: '항공사 공식 홈페이지',
+          memo: '3인 가족 왕복 항공권 사전 결제', category: '교통', amount: 840000, unit: 'KRW', payment: '신용카드', photo: ''
+        },
+        {
+          id: 11, isPrepaid: true, day: 0, time: '10:00',
+          place: '나고야 사카에 호텔 3박',
+          bookingDate: '2026-10-20', flightNo: '', bookingSite: '아고다',
+          memo: '트리플 베드룸 예약 완료', category: '숙박', amount: 360000, unit: 'KRW', payment: '신용카드', photo: ''
+        },
+        {
+          id: 101, isPrepaid: false, day: 1, time: '11:00',
+          place: '주부국제공항 도착 & 이코카 충전',
+          bookingDate: '', flightNo: '', bookingSite: '',
+          memo: '입국 수속 후 메이테쓰선 탑승 준비', category: '교통', amount: 6000, unit: 'LOCAL', payment: '현금', photo: ''
+        }
+      ]
+    }
+  ];
+
+  // ==================== 초기 로딩 (손상 데이터 안전 복구) ====================
+  function loadInitialTrips() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === null) {
+      // 최초 실행 → 샘플로 시작
+      return deepClone(SAMPLE_TRIPS);
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return deepClone(SAMPLE_TRIPS);
+      return parsed; // 빈 배열([])도 사용자 의도로 존중
+    } catch {
+      // 손상된 JSON → 샘플로 복구
+      return deepClone(SAMPLE_TRIPS);
+    }
+  }
+
+  let trips = loadInitialTrips();
+  let activeTripId = null;
+  let currentDay = 1;
+  let editingEntryId = null;
+  let editingExistingPhoto = '';
+
+  // ==================== 저장 & 이미지 ====================
+  function saveTrips() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(trips));
+      return true;
+    } catch (e) {
+      alert('브라우저 저장 용량이 가득 찼습니다. 기존 사진을 줄이거나 JSON 백업 후 일부 기록을 정리해 주세요.');
+      return false;
+    }
+  }
+
+  function compressImageFile(file, maxWidth = MAX_PHOTO_WIDTH, quality = PHOTO_JPEG_QUALITY) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('파일 읽기 실패'));
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('이미지 디코딩 실패'));
+        img.onload = () => {
+          let targetW = img.width;
+          let targetH = img.height;
+          if (targetW > maxWidth) {
+            targetH = Math.round((targetH * maxWidth) / targetW);
+            targetW = maxWidth;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          canvas.getContext('2d').drawImage(img, 0, 0, targetW, targetH);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // ==================== 계산 로직 ====================
+  function calcDays(start, end) {
+    const diff = (new Date(end) - new Date(start)) / (1000 * 60 * 60 * 24);
+    return Math.max(1, Math.round(diff) + 1);
+  }
+
+  function entryToKrw(entry, trip) {
+    const amt = Number(entry.amount) || 0;
+    if (!amt) return 0;
+    return entry.unit === 'KRW' ? Math.round(amt) : Math.round(amt * trip.rate);
+  }
+
+  function entryToLocal(entry, trip) {
+    const amt = Number(entry.amount) || 0;
+    if (!amt) return 0;
+    return entry.unit === 'LOCAL' ? amt : Math.round(amt / (trip.rate || 1));
+  }
+
+  function getTripTotalKrw(trip) {
+    return trip.entries.reduce((s, e) => s + entryToKrw(e, trip), 0);
+  }
+
+  function getDdayLabel(start, end) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const s = new Date(start);
+    const e = new Date(end);
+    if (today < s) {
+      const diff = Math.ceil((s - today) / (1000 * 60 * 60 * 24));
+      return { text: `D-${diff}`, isPast: false, badgeClass: 'bg-teal-100 text-teal-700' };
+    } else if (today <= e) {
+      return { text: '여행 중', isPast: false, badgeClass: 'bg-amber-100 text-amber-700' };
+    } else {
+      return { text: '완료', isPast: true, badgeClass: 'bg-gray-100 text-gray-500' };
+    }
+  }
+
+  function sortByTime(a, b) {
+    return String(a.time || '').localeCompare(String(b.time || ''));
+  }
+
+  // ==================== 백업 & 복원 ====================
+  function exportBackup() {
+    const payload = { app: 'TripLog', version: '6.2', exportedAt: new Date().toISOString(), trips };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `triplog_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function triggerImport() { document.getElementById('importFileInput').click(); }
+
+  function importBackup(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        const importedTrips = Array.isArray(parsed) ? parsed : parsed.trips;
+        if (!Array.isArray(importedTrips)) return alert('올바른 백업 파일이 아닙니다.');
+        if (!confirm(`${importedTrips.length}건의 여행 데이터를 불러올까요? 기존 데이터가 덮어쓰기 됩니다.`)) return;
+        trips = importedTrips;
+        if (saveTrips()) {
+          renderHome();
+          alert('데이터 복원이 완료되었습니다.');
+        }
+      } catch {
+        alert('JSON 파일을 읽는 중 오류가 발생했습니다.');
+      } finally {
+        event.target.value = '';
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // ==================== 홈 렌더링 ====================
+  function renderHome() {
+    const upcomingEl = document.getElementById('upcomingTripList');
+    const pastEl = document.getElementById('pastTripList');
+    upcomingEl.innerHTML = '';
+    pastEl.innerHTML = '';
+
+    // 빈 상태 (여행이 하나도 없을 때)
+    if (trips.length === 0) {
+      upcomingEl.innerHTML = `
+        <div class="text-center py-10 bg-gray-50 rounded-2xl space-y-4">
+          <div class="text-4xl">🧳</div>
+          <div>
+            <p class="text-sm font-bold text-gray-700">아직 등록된 여행이 없어요</p>
+            <p class="text-xs text-gray-500 mt-1">새 여행을 만들거나, 샘플로 먼저 둘러보세요.</p>
+          </div>
+          <div class="flex gap-2 justify-center pt-1">
+            <button onclick="openNewTripModal()" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition">
+              + 새 여행 만들기
+            </button>
+            <button onclick="loadSampleAsNewTrip()" class="bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-bold px-4 py-2.5 rounded-xl transition">
+              ✨ 샘플 둘러보기
+            </button>
+          </div>
+        </div>
+      `;
+      document.getElementById('statTotalTrips').textContent = '0건';
+      document.getElementById('statAllSpend').textContent = '0원';
+      return;
+    }
+
+    let allKrw = 0;
+    const sorted = [...trips].sort((a, b) => new Date(b.startDate) - new Date(a.startDate));
+
+    sorted.forEach(trip => {
+      const status = getDdayLabel(trip.startDate, trip.endDate);
+      const totalKrw = getTripTotalKrw(trip);
+      const days = calcDays(trip.startDate, trip.endDate);
+      allKrw += totalKrw;
+
+      const card = `
+        <div onclick="openTrip('${escapeHtml(trip.id)}')" class="bg-white border rounded-2xl p-4 shadow-sm hover:border-teal-400 cursor-pointer transition">
+          <div class="flex justify-between items-start">
+            <div>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${status.badgeClass}">${status.text}</span>
+              <h3 class="font-bold text-base text-gray-900 mt-1.5">${escapeHtml(trip.title)}</h3>
+              <p class="text-xs text-gray-400 mt-0.5">${escapeHtml(trip.startDate)} ~ ${escapeHtml(trip.endDate)} (${days}일)</p>
+            </div>
+            <div class="text-right">
+              <p class="text-[11px] text-gray-400">총 경비</p>
+              <p class="font-extrabold text-sm text-teal-700 mt-0.5">${totalKrw.toLocaleString()}원</p>
+              <p class="text-[11px] text-gray-400 mt-1">기록 ${trip.entries.length}건</p>
+            </div>
+          </div>
+        </div>
+      `;
+      if (status.isPast) pastEl.innerHTML += card;
+      else upcomingEl.innerHTML += card;
+    });
+
+    if (!upcomingEl.innerHTML) upcomingEl.innerHTML = '<p class="text-xs text-gray-400 py-4 text-center bg-gray-50 rounded-xl">예정된 여행이 없습니다.</p>';
+    if (!pastEl.innerHTML) pastEl.innerHTML = '<p class="text-xs text-gray-400 py-4 text-center bg-gray-50 rounded-xl">다녀온 여행 기록이 없습니다.</p>';
+
+    document.getElementById('statTotalTrips').textContent = `${trips.length}건`;
+    document.getElementById('statAllSpend').textContent = `${allKrw.toLocaleString()}원`;
+  }
+
+  function openTrip(id) {
+    activeTripId = id;
+    currentDay = 1;
+    document.getElementById('homeView').classList.add('hidden');
+    document.getElementById('detailView').classList.remove('hidden');
+    renderDetail();
+  }
+
+  function goHome() {
+    activeTripId = null;
+    document.getElementById('detailView').classList.add('hidden');
+    document.getElementById('homeView').classList.remove('hidden');
+    renderHome();
+  }
+
+  // ==================== 샘플 & 복제 ====================
+  function loadSampleAsNewTrip() {
+    const sample = deepClone(SAMPLE_TRIPS[0]);
+    sample.id = 'trip-' + genId();
+    sample.title = '샘플 여행 (자유롭게 수정하세요)';
+    sample.entries.forEach(e => { e.id = genId(); });
+
+    trips.push(sample);
+    if (!saveTrips()) {
+      trips = trips.filter(t => t.id !== sample.id);
+      return;
+    }
+    renderHome();
+    openTrip(sample.id);
+  }
+
+  function cloneCurrentTrip() {
+    const src = trips.find(t => t.id === activeTripId);
+    if (!src) return;
+    if (!confirm(`"${src.title}" 여행을 복제할까요?\n(기록·경비·사진이 모두 복사됩니다)`)) return;
+
+    const copy = deepClone(src);
+    copy.id = 'trip-' + genId();
+    copy.title = src.title + ' (복사본)';
+    copy.entries.forEach(e => { e.id = genId(); });
+
+    trips.push(copy);
+    if (!saveTrips()) {
+      trips = trips.filter(t => t.id !== copy.id);
+      return;
+    }
+    renderHome();
+    openTrip(copy.id);
+  }
+
+  // ==================== 상세 화면 렌더링 ====================
+  function renderDetail() {
+    const trip = trips.find(t => t.id === activeTripId);
+    if (!trip) return;
+
+    const totalDays = calcDays(trip.startDate, trip.endDate);
+    if (currentDay !== 'PRE') {
+      const dayNum = Number(currentDay);
+      if (!Number.isFinite(dayNum) || dayNum < 1) currentDay = 1;
+      else if (dayNum > totalDays) currentDay = totalDays;
+      else currentDay = dayNum;
+    }
+
+    const totalKrw = getTripTotalKrw(trip);
+    const totalLocal = trip.entries.reduce((s, e) => s + entryToLocal(e, trip), 0);
+
+    document.getElementById('detailTitle').textContent = trip.title;
+    document.getElementById('detailPeriod').textContent = `${trip.startDate} ~ ${trip.endDate} (${totalDays}일)`;
+    document.getElementById('detailTotalKrw').textContent = `${totalKrw.toLocaleString()}원`;
+    document.getElementById('detailTotalLocal').textContent = `${trip.currency}${totalLocal.toLocaleString()}`;
+
+    const tabsEl = document.getElementById('dayTabs');
+    tabsEl.innerHTML = '';
+
+    const preBtn = document.createElement('button');
+    preBtn.textContent = '✈️ 사전예매';
+    preBtn.className = `px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
+      currentDay === 'PRE' ? 'bg-amber-600 text-white shadow-sm' : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+    }`;
+    preBtn.onclick = () => { currentDay = 'PRE'; renderDetail(); };
+    tabsEl.appendChild(preBtn);
+
+    for (let i = 1; i <= totalDays; i++) {
+      const btn = document.createElement('button');
+      btn.textContent = `${i}일차`;
+      btn.className = `px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
+        currentDay === i ? 'bg-teal-600 text-white shadow-sm' : 'bg-white text-gray-600 border hover:bg-gray-100'
+      }`;
+      btn.onclick = () => { currentDay = i; renderDetail(); };
+      tabsEl.appendChild(btn);
+    }
+
+    document.getElementById('addEntryBtn').textContent =
+      currentDay === 'PRE' ? '+ 사전예매(항공/숙박 등) 경비 추가' : `+ ${currentDay}일차에 여행기 / 경비 추가`;
+
+    const timelineEl = document.getElementById('timelineContainer');
+    const filtered = trip.entries
+      .filter(e => currentDay === 'PRE' ? e.isPrepaid : (!e.isPrepaid && e.day === currentDay))
+      .sort(sortByTime);
+
+    if (filtered.length === 0) {
+      timelineEl.innerHTML = `
+        <div class="text-center py-16 text-gray-400">
+          <p class="text-sm">${currentDay === 'PRE' ? '사전예매 기록이 없습니다.' : `${currentDay}일차 기록이 없습니다.`}</p>
+          <p class="text-xs mt-1">하단 버튼을 눌러 기록을 추가하세요.</p>
+        </div>`;
+      return;
+    }
+
+    timelineEl.innerHTML = filtered.map(item => {
+      const krw = entryToKrw(item, trip);
+      const amt = Number(item.amount) || 0;
+      const amtText = item.unit === 'KRW'
+        ? `${amt.toLocaleString()}원`
+        : `${escapeHtml(trip.currency)}${amt.toLocaleString()} (${krw.toLocaleString()}원)`;
+
+      const bookingBadges = [];
+      if (item.bookingDate) bookingBadges.push(`예매일: ${escapeHtml(item.bookingDate)}`);
+      if (item.flightNo) bookingBadges.push(`편명: ${escapeHtml(item.flightNo)}`);
+      if (item.bookingSite) bookingBadges.push(`예매처: ${escapeHtml(item.bookingSite)}`);
+
+      const safePhoto = (typeof item.photo === 'string' && item.photo.startsWith('data:image/')) ? item.photo : '';
+
+      return `
+        <div class="relative pl-5 border-l-2 ${item.isPrepaid ? 'border-amber-300' : 'border-teal-200'} pb-2">
+          <div class="absolute -left-[9px] top-1 w-4 h-4 rounded-full ${item.isPrepaid ? 'bg-amber-500' : 'bg-teal-500'} border-2 border-white"></div>
+          <div onclick="openEditEntryModal('${escapeHtml(String(item.id))}')" class="bg-white border rounded-2xl p-4 shadow-sm hover:border-teal-400 cursor-pointer transition">
+            <div class="flex justify-between items-start">
+              <div>
+                <span class="text-xs font-bold ${item.isPrepaid ? 'text-amber-700' : 'text-teal-600'}">
+                  ${item.isPrepaid ? '사전예매' : escapeHtml(item.time || '')}
+                </span>
+                <h4 class="font-bold text-base text-gray-900 mt-0.5">${escapeHtml(item.place)}</h4>
+              </div>
+              <span class="text-[11px] text-gray-400">수정 ›</span>
+            </div>
+
+            ${bookingBadges.length > 0 ? `
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                ${bookingBadges.map(b => `<span class="text-[11px] bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-md font-medium">${b}</span>`).join('')}
+              </div>
+            ` : ''}
+
+            ${safePhoto ? `<img src="${safePhoto}" class="mt-3 rounded-xl w-full h-44 object-cover" />` : ''}
+            ${item.memo ? `<p class="text-sm text-gray-600 mt-2 leading-relaxed whitespace-pre-line">${escapeHtml(item.memo)}</p>` : ''}
+
+            ${amt > 0 ? `
+              <div class="mt-3 pt-2.5 border-t flex justify-between items-center text-xs">
+                <span class="bg-gray-100 text-gray-700 px-2 py-1 rounded-md font-medium">${escapeHtml(item.category)} · ${escapeHtml(item.payment)}</span>
+                <span class="font-bold text-gray-900">${amtText}</span>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // ==================== 항목별 경비 리포트 ====================
+  function openExpenseModal() {
+    const trip = trips.find(t => t.id === activeTripId);
+    if (!trip) return;
+
+    const totalsKrw = Object.fromEntries(CATEGORIES.map(c => [c, 0]));
+    let grandKrw = 0, prepaidKrw = 0, onsiteKrw = 0;
+
+    trip.entries.forEach(e => {
+      const k = entryToKrw(e, trip);
+      if (k > 0) {
+        const key = totalsKrw.hasOwnProperty(e.category) ? e.category : '쇼핑';
+        totalsKrw[key] += k;
+        grandKrw += k;
+        if (e.isPrepaid) prepaidKrw += k;
+        else onsiteKrw += k;
+      }
+    });
+
+    const grandLocal = Math.round(grandKrw / (trip.rate || 1));
+    document.getElementById('modalTotalKrw').textContent = `${grandKrw.toLocaleString()}원`;
+    document.getElementById('modalTotalLocal').textContent = `약 ${trip.currency}${grandLocal.toLocaleString()}`;
+    document.getElementById('modalPrepaidKrw').textContent = `${prepaidKrw.toLocaleString()}원`;
+    document.getElementById('modalOnsiteKrw').textContent = `${onsiteKrw.toLocaleString()}원`;
+
+    document.getElementById('categoryBreakdown').innerHTML = CATEGORIES.map(cat => {
+      const amt = totalsKrw[cat];
+      const pct = grandKrw > 0 ? Math.round((amt / grandKrw) * 100) : 0;
+      return `
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="font-bold text-gray-700">${cat} <span class="text-gray-400 font-normal">(${pct}%)</span></span>
+            <span class="font-bold text-gray-900">${amt.toLocaleString()}원</span>
+          </div>
+          <div class="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+            <div class="bg-teal-500 h-2 rounded-full" style="width: ${pct}%"></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    openModal('expenseModal');
+  }
+
+  // ==================== 기록 추가 & 수정 ====================
+  function populateSlotSelect(selectedValue) {
+    const trip = trips.find(t => t.id === activeTripId);
+    const totalDays = calcDays(trip.startDate, trip.endDate);
+    const sel = document.getElementById('inputTargetSlot');
+    sel.innerHTML = `<option value="PRE">✈️ 사전예매</option>`;
+    for (let i = 1; i <= totalDays; i++) {
+      sel.innerHTML += `<option value="${i}">${i}일차</option>`;
+    }
+    sel.value = selectedValue;
+  }
+
+  function openNewEntryModal() {
+    editingEntryId = null;
+    editingExistingPhoto = '';
+    const defaultSlot = currentDay === 'PRE' ? 'PRE' : String(currentDay);
+    populateSlotSelect(defaultSlot);
+
+    document.getElementById('entryModalTitle').textContent =
+      currentDay === 'PRE' ? '사전예매 기록 추가' : `${currentDay}일차 기록 추가`;
+    document.getElementById('deleteEntryInModalBtn').classList.add('hidden');
+    document.getElementById('existingPhotoHint').classList.add('hidden');
+
+    document.getElementById('inputTime').value = '12:00';
+    ['inputPlace', 'inputBookingDate', 'inputFlightNo', 'inputBookingSite', 'inputMemo', 'inputAmount'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    document.getElementById('inputPhoto').value = '';
+    document.getElementById('inputAmountUnit').value = currentDay === 'PRE' ? 'KRW' : 'LOCAL';
+    document.getElementById('inputCategory').value = CATEGORIES[0];
+    document.getElementById('inputPayment').value = PAYMENTS[0];
+
+    openModal('entryModal');
+  }
+
+  function openEditEntryModal(entryId) {
+    const trip = trips.find(t => t.id === activeTripId);
+    const item = trip?.entries.find(e => String(e.id) === String(entryId));
+    if (!item) return;
+
+    editingEntryId = item.id;
+    editingExistingPhoto = item.photo || '';
+    const slotVal = item.isPrepaid ? 'PRE' : String(item.day || 1);
+    populateSlotSelect(slotVal);
+
+    document.getElementById('entryModalTitle').textContent = '기록 수정';
+    document.getElementById('deleteEntryInModalBtn').classList.remove('hidden');
+
+    document.getElementById('inputTime').value = item.time || '12:00';
+    document.getElementById('inputPlace').value = item.place || '';
+    document.getElementById('inputBookingDate').value = item.bookingDate || '';
+    document.getElementById('inputFlightNo').value = item.flightNo || '';
+    document.getElementById('inputBookingSite').value = item.bookingSite || '';
+    document.getElementById('inputMemo').value = item.memo || '';
+    document.getElementById('inputCategory').value = CATEGORIES.includes(item.category) ? item.category : CATEGORIES[0];
+    document.getElementById('inputAmount').value = Number(item.amount) > 0 ? item.amount : '';
+    document.getElementById('inputAmountUnit').value = item.unit || 'KRW';
+    document.getElementById('inputPayment').value = PAYMENTS.includes(item.payment) ? item.payment : PAYMENTS[0];
+    document.getElementById('inputPhoto').value = '';
+
+    const hintEl = document.getElementById('existingPhotoHint');
+    if (editingExistingPhoto) hintEl.classList.remove('hidden');
+    else hintEl.classList.add('hidden');
+
+    openModal('entryModal');
+  }
+
+  async function saveEntry() {
+    const trip = trips.find(t => t.id === activeTripId);
+    const place = document.getElementById('inputPlace').value.trim();
+    if (!trip || !place) return alert('장소 또는 예매 항목명을 입력해 주세요.');
+
+    const slotVal = document.getElementById('inputTargetSlot').value;
+    const isPrepaid = slotVal === 'PRE';
+    const dayNum = isPrepaid ? 0 : Number(slotVal);
+    const fileInput = document.getElementById('inputPhoto');
+
+    let photoData = editingExistingPhoto;
+    if (fileInput.files && fileInput.files[0]) {
+      try {
+        photoData = await compressImageFile(fileInput.files[0]);
+      } catch {
+        return alert('사진을 처리하는 중 오류가 발생했습니다. 다른 이미지를 선택해 주세요.');
+      }
+    }
+
+    const rawAmount = Number(document.getElementById('inputAmount').value);
+    const safeAmount = Number.isFinite(rawAmount) && rawAmount > 0 ? Math.round(rawAmount) : 0;
+
+    const recordData = {
+      id: editingEntryId || genId(),
+      isPrepaid,
+      day: dayNum,
+      time: document.getElementById('inputTime').value || '12:00',
+      place,
+      bookingDate: document.getElementById('inputBookingDate').value,
+      flightNo: document.getElementById('inputFlightNo').value.trim(),
+      bookingSite: document.getElementById('inputBookingSite').value.trim(),
+      memo: document.getElementById('inputMemo').value.trim(),
+      category: document.getElementById('inputCategory').value,
+      amount: safeAmount,
+      unit: document.getElementById('inputAmountUnit').value,
+      payment: document.getElementById('inputPayment').value,
+      photo: photoData
+    };
+
+    if (editingEntryId) {
+      trip.entries = trip.entries.map(e => String(e.id) === String(editingEntryId) ? recordData : e);
+    } else {
+      trip.entries.push(recordData);
+    }
+
+    if (saveTrips()) {
+      currentDay = isPrepaid ? 'PRE' : dayNum;
+      closeModal('entryModal');
+      renderDetail();
+    }
+  }
+
+  function deleteEditingEntry() {
+    if (!editingEntryId || !confirm('이 기록을 삭제할까요?')) return;
+    const trip = trips.find(t => t.id === activeTripId);
+    trip.entries = trip.entries.filter(e => String(e.id) !== String(editingEntryId));
+    saveTrips();
+    closeModal('entryModal');
+    renderDetail();
+  }
+
+  // ==================== 여행 생성 / 날짜 수정 / 삭제 ====================
+  function openNewTripModal() { openModal('newTripModal'); }
+
+  function openEditDateModal() {
+    const trip = trips.find(t => t.id === activeTripId);
+    if (!trip) return;
+    document.getElementById('editStartDate').value = trip.startDate;
+    document.getElementById('editEndDate').value = trip.endDate;
+    openModal('editDateModal');
+  }
+
+  function saveTripDates() {
+    const trip = trips.find(t => t.id === activeTripId);
+    if (!trip) return;
+    const s = document.getElementById('editStartDate').value;
+    const e = document.getElementById('editEndDate').value;
+    if (!s || !e) return alert('시작일과 종료일을 입력해 주세요.');
+    if (new Date(e) < new Date(s)) return alert('종료일은 시작일 이후여야 합니다.');
+
+    const newTotal = calcDays(s, e);
+    const overflow = trip.entries.filter(en => !en.isPrepaid && Number(en.day) > newTotal);
+
+    if (overflow.length > 0) {
+      const ok = confirm(
+        `기간이 줄어들어 ${overflow.length}건의 기록이 새 기간을 벗어납니다.\n` +
+        `해당 기록을 마지막 날차(${newTotal}일차)로 이동할까요?\n\n` +
+        `취소를 누르면 날짜 변경이 중단됩니다.`
+      );
+      if (!ok) return;
+      trip.entries = trip.entries.map(en =>
+        (!en.isPrepaid && Number(en.day) > newTotal) ? { ...en, day: newTotal } : en
+      );
+    }
+
+    trip.startDate = s;
+    trip.endDate = e;
+    saveTrips();
+
+    if (currentDay !== 'PRE') {
+      const dayNum = Number(currentDay);
+      if (!Number.isFinite(dayNum) || dayNum < 1) currentDay = 1;
+      else if (dayNum > newTotal) currentDay = newTotal;
+    }
+
+    closeModal('editDateModal');
+    renderDetail();
+  }
+
+  // ==================== 모달 헬퍼 ====================
+  function openModal(id) {
+    const el = document.getElementById(id);
+    el.classList.remove('hidden');
+    el.classList.add('flex');
+  }
+
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    el.classList.add('hidden');
+    el.classList.remove('flex');
+  }
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    ['newTripModal', 'editDateModal', 'expenseModal', 'entryModal'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && !el.classList.contains('hidden')) closeModal(id);
+    });
+  });
+
+  // ==================== 여행 CRUD ====================
+  function createTrip() {
+    const title = document.getElementById('newTitle').value.trim();
+    const startDate = document.getElementById('newStart').value;
+    const endDate = document.getElementById('newEnd').value;
+    if (!title || !startDate || !endDate) return alert('제목과 시작일, 종료일을 모두 입력해 주세요.');
+    if (new Date(endDate) < new Date(startDate)) return alert('종료일은 시작일 이후여야 합니다.');
+
+    trips.push({
+      id: 'trip-' + genId(),
+      title, startDate, endDate,
+      currency: document.getElementById('newCurrency').value,
+      rate: Number(document.getElementById('newRate').value) || 1,
+      entries: []
+    });
+    saveTrips();
+    document.getElementById('newTitle').value = '';
+    closeModal('newTripModal');
+    renderHome();
+  }
+
+  function deleteCurrentTrip() {
+    if (!confirm('이 여행 전체와 모든 기록을 삭제할까요?')) return;
+    trips = trips.filter(t => t.id !== activeTripId);
+    saveTrips();
+    goHome();
+  }
+
+  function resetAllDemo() {
+    if (!confirm('모든 데이터를 지우고 초기 샘플 여행으로 되돌릴까요?')) return;
+    trips = deepClone(SAMPLE_TRIPS);
+    // 샘플이 다시 등장해도 ID 충돌 없도록 재발급 (선택)
+    trips.forEach(t => { t.id = 'trip-' + genId(); t.entries.forEach(e => { e.id = genId(); }); });
+    saveTrips();
+    renderHome();
+  }
+
+ // ==================== PWA: Service Worker 등록 ====================
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(reg => console.log('SW 등록 성공:', reg.scope))
+        .catch(err => console.error('SW 등록 실패:', err));
+    });
+  }
+
+  renderHome();
+</script>
+</body>
+</html>
